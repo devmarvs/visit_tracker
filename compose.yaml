@@ -1,0 +1,46 @@
+name: traffic-tracker
+services:
+  web:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:80"
+      - "127.0.0.1:${DEMO_PORT:-8081}:80"
+    environment:
+      DB_HOST: db
+      DB_NAME: tracker
+      DB_USER: tracker
+      DB_PASSWORD: ${DB_PASSWORD:-tracker-local-password}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      DEMO_URL: http://localhost:${DEMO_PORT:-8081}/demo/
+      TRACKING_ORIGINS: ${TRACKING_ORIGINS:-http://localhost:8081}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1/tracker.js"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+  db:
+    image: mysql:26.10.0.1
+    environment:
+      MYSQL_DATABASE: tracker
+      MYSQL_USER: tracker
+      MYSQL_PASSWORD: ${DB_PASSWORD:-tracker-local-password}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root-local-password}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysql --protocol=TCP -h 127.0.0.1 -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" \"$$MYSQL_DATABASE\" -e 'SELECT 1 FROM visits LIMIT 1' >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+    restart: unless-stopped
+volumes:
+  mysql_data:

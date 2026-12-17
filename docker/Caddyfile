@@ -1,0 +1,15 @@
+{
+    frankenphp
+}
+
+http://:80 {
+    root * /app/public
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+    }
+    log
+    encode zstd gzip
+    php_server
+}
