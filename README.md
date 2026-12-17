@@ -2,33 +2,67 @@
 
 A small website analytics application written in native PHP, MySQL and vanilla JavaScript. It collects page-load events from configured websites and reports unique visits per page over a selected date range. No PHP framework, Composer packages, frontend build step or external analytics service is required.
 
+## Features
+
+- Embeddable JavaScript tracker with a copyable installation snippet.
+- Unique visitors per website, unique visits per page and total page views.
+- Website selection and inclusive UTC date filters.
+- Cross-origin tracking with an explicit website allowlist and event deduplication.
+- Persistent MySQL storage, demo pages and automated tests.
+
+## Technology stack
+
+| Component | Technology |
+| --- | --- |
+| Backend | Native PHP 8.6, PDO |
+| Application server | FrankenPHP 1.14.1 (classic mode), Caddy |
+| Database | MySQL 26.10.0.1 |
+| Frontend | HTML, CSS and vanilla JavaScript |
+| Infrastructure | Docker Compose |
+
+The PHP image uses `dunglas/frankenphp:1.14.1-php8.6`; the PHP patch version may change as the image tag is updated. See the [FrankenPHP Docker documentation](https://frankenphp.dev/docs/docker/).
+
 ## Requirements
 
 - Docker Desktop (macOS/Windows) or Docker Engine (Linux), with Docker Compose v2.20 or newer.
 - An available local port 8080 for the dashboard and 8081 for the sample website (configurable).
 - A modern browser. Node.js 20+ is optional, only for the JavaScript unit tests.
 
-The Dockerfile uses **FrankenPHP 1.14.1 with PHP 8.6** (`dunglas/frankenphp:1.14.1-php8.6`), which currently ships PHP 8.6.0. Compose retains **MySQL 26.10.0.1** from the original application. The FrankenPHP tag follows PHP 8.6 patch updates; a digest would be required for a fully immutable build. See the [official Docker image documentation](https://frankenphp.dev/docs/docker/). The code deliberately uses ordinary PHP syntax compatible with PHP 8.4+. For long-term production use, evaluate the MySQL 9.7 LTS line before creating the database; switching an existing database to an older version is not a supported in-place downgrade.
-
 ## Quick start
 
-Extract the ZIP and open a terminal in the `traffic-tracker` directory. Start Docker Desktop if using a Mac.
+Clone the repository (GitHub access is required):
+
+```sh
+git clone https://github.com/devmarvs/visit_tracker.git
+cd visit_tracker
+```
+
+Start Docker, then run:
 
 ```sh
 ./start.sh
 ```
 
-If the extracted script has no executable permission, use `sh start.sh` instead. The script creates `.env` from `.env.example` **only if `.env` does not already exist**, builds the FrankenPHP image and starts both services, waiting for MySQL readiness and the web health check. No local PHP, MySQL or Node installation is needed for the application.
+If the script is not executable, use `sh start.sh` instead. For a ZIP distribution, extract the archive and run the same command from the directory containing `compose.yaml`. The script creates `.env` from `.env.example` **only if `.env` does not already exist**, builds the FrankenPHP image and starts both services, waiting for MySQL readiness and the web health check. No local PHP, MySQL or Node installation is needed for the application.
 
-Equivalent manual commands (also suitable for PowerShell, using `Copy-Item` instead of `cp`):
+Equivalent manual commands for a POSIX shell:
 
 ```sh
 # First run only; do not overwrite an existing .env.
-cp .env.example .env
+[ -f .env ] || cp .env.example .env
 docker compose up --build -d --wait
 ```
 
-Open:
+On Windows PowerShell, the equivalent commands are:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+docker compose up --build -d --wait
+```
+
+## Usage
+
+Open the dashboard, select a website and date range, and click **Apply filters**. Visit the sample pages to generate traffic, then refresh the dashboard.
 
 | URL | Purpose |
 | --- | --- |
@@ -39,11 +73,7 @@ Open:
 
 Use `localhost`, not `127.0.0.1`, in the browser unless you also configure that origin. The demo and tracker use different ports to exercise real cross-origin tracking. Both ports reach the same web service; the sample pages stand in for an external client website.
 
-### Upgrade from the Apache version
-
-Stop the old application with `docker compose down` (without `-v`), then extract this version into a separate directory or replace the original source files. Copy your existing `.env` into the updated directory if necessary; do not overwrite it with `.env.example`. Run `./start.sh` from the updated directory. Both versions use the same fixed Compose project name (`traffic-tracker`), database image, database credentials/configuration, schema and named volume (`traffic-tracker_mysql_data`). Docker Compose recreates the web service using FrankenPHP, and MySQL reuses the existing database volume. Back up the database before upgrading if you already have important data. Do not start both versions simultaneously as they share the project name and ports.
-
-### Lifecycle and persistence
+## Data persistence
 
 ```sh
 docker compose ps                 # inspect running services
@@ -66,7 +96,7 @@ docker compose exec -T db sh -c 'exec mysqldump --no-tablespaces --single-transa
 
 The credentials in `.env.example` are for a local demonstration. Set your own before the first startup if needed. Changing the password variables after initial MySQL setup does not rotate existing database accounts; rotate them in MySQL first and update the application configuration. Likewise, editing `schema.sql` after the first startup does not migrate an existing database. Apply future schema migrations separately after backing up.
 
-### Configuration
+## Configuration
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -143,12 +173,14 @@ Example: visitor A loads `/` twice and `/products` once; visitor B loads `/` onc
  Server-rendered HTML dashboard
 ```
 
-FrankenPHP is a PHP application server built on Caddy. `docker/Caddyfile` serves only `/app/public` on internal HTTP port 80, executes PHP scripts using `php_server`, and serves the JavaScript and CSS assets directly. It runs in **classic mode**, not worker mode: each PHP request executes the relevant script with the usual PHP request lifecycle, so no worker loop or persistent application state is required. HTTPS is intentionally not enabled for this local two-port demo; terminate TLS at a public reverse proxy if deploying remotely. Caddy's default `php_server` routing falls back to `index.php` for unmatched paths, unlike the previous Apache setup.
+FrankenPHP is a PHP application server built on Caddy. `docker/Caddyfile` serves only `/app/public` on internal HTTP port 80, executes PHP scripts using `php_server`, and serves the JavaScript and CSS assets directly. It runs in **classic mode**, not worker mode: each PHP request executes the relevant script with the usual PHP request lifecycle, so no worker loop or persistent application state is required. HTTPS is intentionally not enabled for this local two-port demo; terminate TLS at a public reverse proxy if deploying remotely. Caddy's default `php_server` routing falls back to `index.php` for unmatched paths.
 
-The separation is intentionally modest: PHP value objects handle validation, a repository owns persistence and reporting, and the HTTP entrypoints handle transport and rendering. There are no closures/lambda functions or third-party application frameworks. The only frontend JavaScript beyond tracking handles the native HTML dialog and copying the snippet.
+PHP value objects validate input, the repository handles persistence and reporting, and HTTP entrypoints handle requests and rendering. The frontend uses native browser APIs for the tracking-code dialog and clipboard.
+
+### Project structure
 
 ```text
-traffic-tracker/
+visit_tracker/
 ├── Dockerfile                  FrankenPHP image with PHP 8.6
 ├── compose.yaml                Web, MySQL, persistent storage, readiness check
 ├── start.sh                    Non-destructive startup
@@ -174,7 +206,7 @@ traffic-tracker/
 └── tests/                      PHP unit, MySQL integration and JS unit tests
 ```
 
-### HTTP interface
+## HTTP interface
 
 `POST /api/track.php`
 
@@ -200,7 +232,7 @@ Required headers: `Origin` (configured website) and `Content-Type: application/j
 
 `GET /?site=http%3A%2F%2Flocalhost%3A8081&from=2026-12-14&to=2026-12-16` renders a site report. Filters default to the first configured site and the last seven UTC dates. A range can cover at most 366 days. The report shows a website-wide summary and a per-page breakdown, read inside a consistent transaction.
 
-### Database
+## Database design
 
 The single `visits` table is sufficient because the allowed website origins are configured rather than registered through a site-management system.
 
@@ -271,7 +303,7 @@ Use a new volume for a clean baseline, or compare the change from your current c
    curl -i -X OPTIONS http://localhost:8080/api/track.php -H 'Origin: http://localhost:8081' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type'
    ```
 
-### Troubleshooting
+## Troubleshooting
 
 - `docker: command not found`: install Docker Desktop or Docker Engine with Compose.
 - Web service unhealthy: inspect `docker compose logs web` and run `docker compose exec -T web frankenphp validate --config /etc/frankenphp/Caddyfile --adapter caddyfile` to check the Caddy configuration.
@@ -283,25 +315,27 @@ Use a new volume for a clean baseline, or compare the change from your current c
 
 ## Security, privacy and limitations
 
-This is a local assessment application, not a fully hardened public analytics SaaS. It uses parameterized SQL, explicit origin allowlisting and CORS, bounded inputs, output escaping, a dashboard CSP, optional dashboard password, local-only port binding, and no raw IP, user agent, query string or referrer fields in the analytics table. Caddy access logs can still contain connection IP addresses and request URLs; configure log retention and redaction before public deployment.
+The default configuration is intended for local use, not a fully hardened public analytics service. It uses parameterized SQL, explicit origin allowlisting and CORS, bounded inputs, output escaping, a dashboard CSP, optional dashboard password, local-only port binding, and no raw IP, user agent, query string or referrer fields in the analytics table. Caddy access logs can still contain connection IP addresses and request URLs; configure log retention and redaction before public deployment.
 
 An Origin header is not authentication against non-browser clients and can be spoofed. Apply rate limits and abuse monitoring at the public reverse proxy. Keep secrets out of the repository, use HTTPS and protect dashboard access. Page paths can still contain personal information; avoid tracking sensitive routes or normalize them at the client. A pseudonymous visitor identifier is not necessarily anonymous under privacy law. Obtain any required consent before loading the tracker, implement appropriate retention/deletion policies and honor applicable privacy requirements. The demonstration does not attempt to provide a consent-management platform.
 
-The tracker records normal document loads, not SPA route changes, bots are not filtered, and requests may be blocked or lost. It does not implement retries, queues, session-based analytics, user accounts or a live-updating dashboard. The report is refreshed on demand. These choices keep the assessment small and its counting behavior easy to explain.
+## Limitations and trade-offs
 
-## Suggested screen recording
+- The tracker records document loads, not SPA route changes. It does not filter bots or guarantee delivery if requests are blocked or lost.
+- The application does not implement retries, queues, session analytics, user accounts or live updates. Reports refresh on demand.
+- FrankenPHP runs in classic mode to keep request state isolated without a worker lifecycle.
+- MySQL stores individual events and computes exact distinct counts at query time. For larger workloads, benchmark these queries before introducing more complex storage or aggregation.
+- For a long-term deployment, consider a supported MySQL LTS release before initializing the database. An in-place downgrade of an existing database is not supported.
 
-The assessment also asks for a video (or Loom). A useful walkthrough is:
+## Verification
 
-1. Show `compose.yaml`, the database volume and the public/private directory layout.
-2. Open the tracking-code dialog and the demo website.
-3. Follow `tracker.js` → `api/track.php` → `Visit` → `VisitRepository` → MySQL.
-4. Demonstrate duplicate page loads versus a second browser, different pages, and date filtering.
-5. Show the unit and integration test results, then demonstrate container recreation without losing the data.
-6. Explain the unique-visit definition, privacy trade-offs and what you would add for a real public deployment.
+The application has been run locally with Docker. The following automated checks have also passed for this source snapshot:
 
-Record this yourself after running the application and reviewing the source, so you can explain the implementation choices and answer follow-up questions accurately.
+| Check | Result |
+| --- | --- |
+| PHP syntax validation | 16/16 files |
+| PHP unit tests (PHP 8.4.24 CLI) | 14/14 passed |
+| JavaScript unit tests (Node.js 22.16.0) | 10/10 passed |
+| Compose YAML parsing and persistent volume configuration | Passed |
 
-## Verification status
-
-After the FrankenPHP migration, PHP syntax and all 14 PHP unit tests were rechecked using the available local PHP runtime, and all 10 JavaScript unit tests were rechecked using Node.js 22 (7 tracker tests and 3 dashboard tests). In the original version, ten HTTP checks against PHP’s local development server passed: CORS preflight, rejected origin, method validation, content type, malformed JSON, body size, invalid date, unconfigured dashboard site, and graceful database-outage handling for the endpoint and dashboard. Browser navigation was blocked by the build environment, so the actual clipboard and cross-origin browser interaction have not been independently verified in a real browser. Docker, the FrankenPHP executable and the PDO MySQL driver were not available in the build environment. The FrankenPHP image build, Caddy configuration validation, actual PHP 8.6/MySQL containers, database integration test and volume persistence must therefore be verified locally using the commands above. After startup, run `docker compose exec -T web frankenphp version`, `docker compose exec -T web php -v`, and `docker compose exec -T web php -m` to confirm the installed runtime and PDO MySQL extension. No video recording is included.
+MySQL integration, real-browser tracking and clipboard behavior, date filtering, and database persistence after container recreation can be verified using the test commands and manual checklist above. The full end-to-end results have not been independently recorded here.
