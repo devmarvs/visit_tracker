@@ -1,4 +1,4 @@
-# Traffic Tracker
+# Website Traffic Tracker
 
 A small website analytics application written in native PHP, MySQL and vanilla JavaScript. It collects page-load events from configured websites and reports unique visits per page over a selected date range. No PHP framework, Composer packages, frontend build step or external analytics service is required.
 
@@ -170,11 +170,11 @@ Example: visitor A loads `/` twice and `/products` once; visitor B loads `/` onc
        v
  PHP endpoint -> Origin / Visit validation -> VisitRepository
        |                                       |
-       | 204 No Content                         | PDO prepared SQL
+       | 204 No Content                        | PDO prepared SQL
                                                v
                                             MySQL
                                                |
- GET /?site=...&from=...&to=...                  | aggregate by page
+ GET /?site=...&from=...&to=...                | aggregate by page
    DateRange -> VisitRepository <---------------+
        |
        v
