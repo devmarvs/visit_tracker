@@ -27,6 +27,8 @@ services:
     restart: unless-stopped
   db:
     image: mysql:26.10.0.1
+    ports:
+      - "127.0.0.1:3307:3306"
     environment:
       MYSQL_DATABASE: tracker
       MYSQL_USER: tracker

@@ -10,6 +10,14 @@ A small website analytics application written in native PHP, MySQL and vanilla J
 - Cross-origin tracking with an explicit website allowlist and event deduplication.
 - Persistent MySQL storage, demo pages and automated tests.
 
+## Screenshots
+
+### Analytics dashboard
+![Analytics dashboard](analytics.png)
+
+### Tracking code
+![Tracking code dialog](trackingcode.png)
+
 ## Technology stack
 
 | Component | Technology |
